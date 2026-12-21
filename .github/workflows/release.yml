@@ -66,6 +66,17 @@ jobs:
       - name: Test
         run: go test ./...
 
+      - name: Install UPX
+        env:
+          UPX_VERSION: "5.3.1"
+          UPX_SHA256: "a559745c9de96101f77cab4a71c396556181b748fcade73e51cc5a6268dcecad"
+        run: |
+          curl -fsSL "https://github.com/upx/upx/releases/download/v${UPX_VERSION}/upx-${UPX_VERSION}-amd64_linux.tar.xz" -o /tmp/upx.tar.xz
+          printf '%s  %s\n' "$UPX_SHA256" /tmp/upx.tar.xz | sha256sum -c -
+          tar -xJf /tmp/upx.tar.xz -C /tmp
+          sudo install -m 0755 "/tmp/upx-${UPX_VERSION}-amd64_linux/upx" /usr/local/bin/upx
+          upx --version | head -1
+
       - name: Build Linux ELF
         env:
           VERSION: ${{ needs.prepare.outputs.version }}

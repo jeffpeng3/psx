@@ -79,7 +79,7 @@ server = "https://share.example.com"
 
 對外只有一個網域：Pingvin Share X 維持在 `https://share.example.com`，由 nginx 把 `/tui` 與 `/tui/linux/*` 以 path proxy 轉給這個容器。script 裡的 API server 與執行檔下載來源都 bake 成同一個 `PSX_DOMAIN`，不需要兩個網域或 `sub_filter`。
 
-映像內含 Linux amd64 與 arm64 兩個執行檔、`scripts/template.sh` 與 Caddy。容器啟動時 entrypoint 會讀取環境變數、計算兩個執行檔的 SHA-256，把模板渲染成 `/srv/tui.sh`，再啟動 Caddy。
+映像內含 Linux amd64 與 arm64 兩個 UPX 壓縮執行檔、`scripts/template.sh` 與 Caddy。容器啟動時 entrypoint 會讀取環境變數、計算兩個執行檔的 SHA-256，把模板渲染成 `/srv/tui.sh`，再啟動 Caddy。
 
 ### 使用 GHCR 映像與 Compose
 
@@ -96,7 +96,7 @@ docker compose up -d
 ```sh
 docker run -d --name psx-bootstrap -p 127.0.0.1:18080:18080 \
   -e PSX_DOMAIN=https://share.example.com \
-  ghcr.io/jeffpeng3/psx:0.2.2
+  ghcr.io/jeffpeng3/psx:0.2.3
 ```
 
 nginx 在同一個 `share.example.com` server 區塊加上（其餘路徑維持原本轉到 Pingvin Share X 的設定）：
@@ -167,9 +167,9 @@ location ^~ /tui/linux/  { proxy_pass http://10.1.4.204:18080; }
 先建置 ELF，再打包映像（Dockerfile 不安裝 Go，只複製 `dist/linux` 的執行檔）：
 
 ```sh
-sh scripts/build.sh 0.2.2
-docker build --build-arg VERSION=0.2.2 -t ghcr.io/jeffpeng3/psx:0.2.2 .
-PSX_VERSION=0.2.2 docker compose up -d
+sh scripts/build.sh 0.2.3
+docker build --build-arg VERSION=0.2.3 -t ghcr.io/jeffpeng3/psx:0.2.3 .
+PSX_VERSION=0.2.3 docker compose up -d
 ```
 
 本機建置的映像直接使用 `ghcr.io/jeffpeng3/psx:<version>` 這個名稱，Compose 就不需要另外 pull。
@@ -179,14 +179,14 @@ PSX_VERSION=0.2.2 docker compose up -d
 `.github/workflows/release.yml` 在 push `v*` tag 或手動觸發 `workflow_dispatch` 時執行：
 
 1. `prepare`：解析版本（去掉開頭的 `v`）。
-2. `build-elf`：跑 `go test ./...`、執行 `scripts/build.sh` 產生 Linux amd64/arm64 ELF 與 `checksums.txt`，上傳 artifact，並建立或更新 GitHub Release 附上這三個檔案。
+2. `build-elf`：跑 `go test ./...`、安裝固定版本的 UPX 5.3.1、執行 `scripts/build.sh` 產生 Linux amd64/arm64 ELF 與 `checksums.txt`。ELF 用 `upx --best --lzma` 壓縮後才上傳 artifact 與 Release。
 3. `docker`：下載 ELF artifact 到 `dist/`，用 buildx 建置 `linux/amd64` 與 `linux/arm64` 映像，推送 `ghcr.io/jeffpeng3/psx:<version>` 與 `:latest`。
 
 發佈方式：
 
 ```sh
-git tag v0.2.2
-git push origin v0.2.2
+git tag v0.2.3
+git push origin v0.2.3
 ```
 
 也可以在 GitHub Actions 頁面手動執行 `Release` workflow 並輸入版本（不含 `v`）。workflow 使用 `GITHUB_TOKEN` 的 `contents: write` 與 `packages: write` 權限；若 GHCR package 要讓別人免登入 pull，第一次推送後要在 GitHub package 設定把 visibility 改成 public。
@@ -225,14 +225,15 @@ location = / {
 
 ## 建置
 
-需要 Go 1.27.4 以上。
+需要 Go 1.27.4 以上與 UPX 5.x。CI 使用固定版本 UPX 5.3.1。
 
 ```sh
-scripts/build.sh 0.2.2
-# 或 mise exec -- scripts/build.sh 0.2.2
+scripts/build.sh 0.2.3
+# 或 mise exec -- scripts/build.sh 0.2.3
+# 指定 UPX 路徑：UPX_BIN=/path/to/upx scripts/build.sh 0.2.3
 ```
 
-產出 `dist/psx_0.2.2_linux_amd64`、`dist/psx_0.2.2_linux_arm64`、`dist/checksums.txt`，以及 Docker 用的 `dist/linux/{amd64,arm64}/psx`。CI 就是用同一支腳本建置 ELF。
+流程是 `CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=..."`，再用 `upx -q --best --lzma` 壓縮，最後產出 `dist/psx_0.2.3_linux_amd64`、`dist/psx_0.2.3_linux_arm64`、`dist/checksums.txt`，以及 Docker 用的 `dist/linux/{amd64,arm64}/psx`。CI 就是用同一支腳本建置與壓縮 ELF；checksums.txt 算的是壓縮後的檔案。
 
 ## 測試
 
@@ -256,6 +257,7 @@ PSX_TEST_SERVER=http://localhost:3100 go test ./internal/api -run Integration -v
 - 匿名分享完成後，完成頁點連結或按 `c` 可複製。
 - 只提供 Linux amd64 與 arm64。
 - 上傳過程中取消後仍會在伺服器留下未完成草稿，直到排程清除。
+- 執行檔以 UPX 壓縮，啟動時在記憶體解壓；嚴格禁止可執行記憶體映射或 noexec 的環境可能無法執行，部分防毒或掃描器也可能標記為 packed binary。
 
 ## 專案結構
 
