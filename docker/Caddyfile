@@ -1,0 +1,34 @@
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	root * /srv
+
+	@tui path /tui /tui/ /tui.sh
+	handle @tui {
+		rewrite * /tui.sh
+		header Cache-Control "no-store"
+		header Content-Type "text/x-shellscript; charset=utf-8"
+		file_server
+	}
+
+	handle /tui/linux/amd64 {
+		rewrite * /linux/amd64/psx
+		header Cache-Control "no-store"
+		header Content-Type "application/octet-stream"
+		file_server
+	}
+
+	handle /tui/linux/arm64 {
+		rewrite * /linux/arm64/psx
+		header Cache-Control "no-store"
+		header Content-Type "application/octet-stream"
+		file_server
+	}
+
+	handle {
+		respond "not found\n" 404
+	}
+}

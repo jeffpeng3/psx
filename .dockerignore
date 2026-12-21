@@ -1,0 +1,7 @@
+.git
+.github
+psx
+dist/*
+!dist/linux/
+*.test
+/tmp
