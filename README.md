@@ -89,23 +89,23 @@ cp .env.example .env
 docker compose up -d
 ```
 
-`compose.yaml` 會拉 `ghcr.io/jeffpeng3/psx:${PSX_VERSION:-latest}`，只綁定 `127.0.0.1:8080`，並把 `.env` 的 `PSX_DOMAIN` 傳進容器。`PSX_VERSION` 可選，用來固定映像 tag；不設定時用 `latest`，script 的 cache key 仍使用映像內建版本。
+`compose.yaml` 會拉 `ghcr.io/jeffpeng3/psx:${PSX_VERSION:-latest}`，只綁定 `127.0.0.1:18080`，並把 `.env` 的 `PSX_DOMAIN` 傳進容器。`PSX_VERSION` 可選，用來固定映像 tag；不設定時用 `latest`，script 的 cache key 仍使用映像內建版本。
 
 不使用 Compose 也可以：
 
 ```sh
-docker run -d --name psx-bootstrap -p 127.0.0.1:8080:8080 \
+docker run -d --name psx-bootstrap -p 127.0.0.1:18080:18080 \
   -e PSX_DOMAIN=https://share.example.com \
-  ghcr.io/jeffpeng3/psx:0.2.0
+  ghcr.io/jeffpeng3/psx:0.2.1
 ```
 
 nginx 在同一個 `share.example.com` server 區塊加上（其餘路徑維持原本轉到 Pingvin Share X 的設定）：
 
 ```nginx
-location = /tui          { proxy_pass http://127.0.0.1:8080; }
-location = /tui/         { proxy_pass http://127.0.0.1:8080; }
-location = /tui.sh       { proxy_pass http://127.0.0.1:8080; }
-location ^~ /tui/linux/  { proxy_pass http://127.0.0.1:8080; }
+location = /tui          { proxy_pass http://127.0.0.1:18080; }
+location = /tui/         { proxy_pass http://127.0.0.1:18080; }
+location = /tui.sh       { proxy_pass http://127.0.0.1:18080; }
+location ^~ /tui/linux/  { proxy_pass http://127.0.0.1:18080; }
 ```
 
 `proxy_pass` 不要加結尾斜線，讓 Caddy 收到原始 `/tui...` 路徑。客戶端執行：
@@ -126,8 +126,9 @@ curl -fsSL https://share.example.com/tui | sh -s -- ./big.bin
 
 | 變數 | 預設 | 說明 |
 |---|---|---|
-| `PSX_DOMAIN` | `http://localhost:8080` | 唯一對外網址；只寫網域時自動補 `https://`。bake 進 script 同時作為預設 API server 與下載來源 |
+| `PSX_DOMAIN` | `http://localhost:18080` | 唯一對外網址；只寫網域時自動補 `https://`。bake 進 script 同時作為預設 API server 與下載來源 |
 | `PSX_VERSION` | 建置時的 `VERSION` | bake 進 script 的版本與 cache key；映像的 `--version` 由 build arg `VERSION` 決定 |
+| `PSX_LISTEN` | `:18080` | Caddy 監聽位址；共用 network namespace 或 port 衝突時可覆蓋 |
 
 entrypoint 啟動時只渲染一次；改環境變數後要重建容器才會更新 script。script 產生後會：
 
@@ -137,14 +138,38 @@ entrypoint 啟動時只渲染一次；改環境變數後要重建容器才會更
 
 客戶端執行時仍可用環境變數 `PSX_SERVER`、`PSX_DOWNLOAD_BASE` 或明確的 `--server` 覆蓋。
 
+### 與 Pingvin Share X 共用 network namespace
+
+映像內的 Caddy 預設監聽 `18080`，避開 Pingvin Share X 使用的 `8080`。若採 `network_mode: service:pingvin-share`：
+
+```yaml
+  psx-bootstrap:
+    image: ghcr.io/jeffpeng3/psx:latest
+    restart: unless-stopped
+    network_mode: service:pingvin-share
+    environment:
+      PSX_DOMAIN: https://share.example.com
+```
+
+nginx 直接轉到 Pingvin 容器的 `docker_lan` IP 與 port `18080`：
+
+```nginx
+location = /tui          { proxy_pass http://10.1.4.204:18080; }
+location = /tui/         { proxy_pass http://10.1.4.204:18080; }
+location = /tui.sh       { proxy_pass http://10.1.4.204:18080; }
+location ^~ /tui/linux/  { proxy_pass http://10.1.4.204:18080; }
+```
+
+需要換 port 時設定 `PSX_LISTEN`，例如 `-e PSX_LISTEN=:19090`。
+
 ### 本機建置
 
 先建置 ELF，再打包映像（Dockerfile 不安裝 Go，只複製 `dist/linux` 的執行檔）：
 
 ```sh
-sh scripts/build.sh 0.2.0
-docker build --build-arg VERSION=0.2.0 -t ghcr.io/jeffpeng3/psx:0.2.0 .
-PSX_VERSION=0.2.0 docker compose up -d
+sh scripts/build.sh 0.2.1
+docker build --build-arg VERSION=0.2.1 -t ghcr.io/jeffpeng3/psx:0.2.1 .
+PSX_VERSION=0.2.1 docker compose up -d
 ```
 
 本機建置的映像直接使用 `ghcr.io/jeffpeng3/psx:<version>` 這個名稱，Compose 就不需要另外 pull。
@@ -160,8 +185,8 @@ PSX_VERSION=0.2.0 docker compose up -d
 發佈方式：
 
 ```sh
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.2.1
+git push origin v0.2.1
 ```
 
 也可以在 GitHub Actions 頁面手動執行 `Release` workflow 並輸入版本（不含 `v`）。workflow 使用 `GITHUB_TOKEN` 的 `contents: write` 與 `packages: write` 權限；若 GHCR package 要讓別人免登入 pull，第一次推送後要在 GitHub package 設定把 visibility 改成 public。
@@ -203,11 +228,11 @@ location = / {
 需要 Go 1.27.4 以上。
 
 ```sh
-scripts/build.sh 0.2.0
-# 或 mise exec -- scripts/build.sh 0.2.0
+scripts/build.sh 0.2.1
+# 或 mise exec -- scripts/build.sh 0.2.1
 ```
 
-產出 `dist/psx_0.2.0_linux_amd64`、`dist/psx_0.2.0_linux_arm64`、`dist/checksums.txt`，以及 Docker 用的 `dist/linux/{amd64,arm64}/psx`。CI 就是用同一支腳本建置 ELF。
+產出 `dist/psx_0.2.1_linux_amd64`、`dist/psx_0.2.1_linux_arm64`、`dist/checksums.txt`，以及 Docker 用的 `dist/linux/{amd64,arm64}/psx`。CI 就是用同一支腳本建置 ELF。
 
 ## 測試
 

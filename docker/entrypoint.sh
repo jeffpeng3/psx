@@ -31,7 +31,7 @@ check_value() {
   esac
 }
 
-url="$(normalize_url "${PSX_DOMAIN:-http://localhost:8080}")"
+url="$(normalize_url "${PSX_DOMAIN:-http://localhost:18080}")"
 version="${PSX_VERSION:-dev}"
 
 check_value PSX_VERSION "$version"

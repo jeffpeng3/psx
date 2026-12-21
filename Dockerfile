@@ -5,6 +5,7 @@
 FROM caddy:2-alpine
 ARG VERSION=dev
 ENV PSX_VERSION=${VERSION}
+ENV PSX_LISTEN=:18080
 
 COPY --chmod=0755 dist/linux/amd64/psx /srv/linux/amd64/psx
 COPY --chmod=0755 dist/linux/arm64/psx /srv/linux/arm64/psx
@@ -12,5 +13,5 @@ COPY --chmod=0644 scripts/template.sh /etc/psx/template.sh
 COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/psx-entrypoint
 COPY --chmod=0644 docker/Caddyfile /etc/caddy/Caddyfile
 
-EXPOSE 8080
+EXPOSE 18080
 ENTRYPOINT ["/usr/local/bin/psx-entrypoint"]

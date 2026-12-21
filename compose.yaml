@@ -4,6 +4,6 @@ services:
     container_name: psx-bootstrap
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:18080:18080"
     environment:
       PSX_DOMAIN: ${PSX_DOMAIN:?請設定 PSX_DOMAIN，例如 https://share.example.com}

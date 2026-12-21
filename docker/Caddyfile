@@ -3,7 +3,7 @@
 	auto_https off
 }
 
-:8080 {
+{$PSX_LISTEN::18080} {
 	root * /srv
 
 	@tui path /tui /tui/ /tui.sh
