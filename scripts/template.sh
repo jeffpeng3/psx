@@ -4,9 +4,8 @@
 set -eu
 
 PSX_VERSION='__PSX_VERSION__'
-# 同一個對外網址：API server 與 /tui/linux/<arch> 下載來源都由 nginx path proxy 轉送。
-DEFAULT_SERVER="${PSX_SERVER:-__PSX_URL__}"
-DEFAULT_BASE="${PSX_DOWNLOAD_BASE:-__PSX_URL__}"
+# 單一對外網址：API server 與 /tui/linux/<arch> 下載來源共用，透過 nginx path proxy 轉送。
+PSX_SERVER="${PSX_SERVER:-__PSX_URL__}"
 SHA256_AMD64='__PSX_SHA256_AMD64__'
 SHA256_ARM64='__PSX_SHA256_ARM64__'
 
@@ -39,7 +38,7 @@ if [ ! -x "$BIN" ]; then
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
-  url="${DEFAULT_BASE%/}/tui/linux/$arch"
+  url="${PSX_SERVER%/}/tui/linux/$arch"
   echo "下載 psx $PSX_VERSION ($arch)…" >&2
   curl -fsSL "$url" -o "$tmp/psx"
 
@@ -62,7 +61,7 @@ if [ ! -x "$BIN" ]; then
   trap - EXIT HUP INT TERM
 fi
 
-if [ -n "$DEFAULT_SERVER" ]; then
+if [ -n "$PSX_SERVER" ]; then
   has_server=0
   for arg in "$@"; do
     case "$arg" in
@@ -70,7 +69,7 @@ if [ -n "$DEFAULT_SERVER" ]; then
     esac
   done
   if [ "$has_server" -eq 0 ]; then
-    set -- --server "$DEFAULT_SERVER" "$@"
+    set -- --server "$PSX_SERVER" "$@"
   fi
 fi
 

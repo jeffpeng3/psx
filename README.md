@@ -96,7 +96,7 @@ docker compose up -d
 ```sh
 docker run -d --name psx-bootstrap -p 127.0.0.1:18080:18080 \
   -e PSX_DOMAIN=https://share.example.com \
-  ghcr.io/jeffpeng3/psx:0.2.1
+  ghcr.io/jeffpeng3/psx:0.2.2
 ```
 
 nginx 在同一個 `share.example.com` server 區塊加上（其餘路徑維持原本轉到 Pingvin Share X 的設定）：
@@ -134,9 +134,9 @@ entrypoint 啟動時只渲染一次；改環境變數後要重建容器才會更
 
 1. 偵測 Linux 與 `uname -m`，只接受 amd64 與 arm64。
 2. 從 `<PSX_DOMAIN>/tui/linux/<arch>` 下載執行檔到 `~/.cache/psx/psx-<version>-<arch>-<sha256>`，用 bake 進 script 的 SHA-256 驗證。
-3. 若沒給 `--server`，自動加上 `--server` 與 bake 的網址，再用 `/dev/tty` 啟動 TUI。
+3. 若沒給 `--server`，自動加上 `--server` 與同一個 bake 網址，再用 `/dev/tty` 啟動 TUI。
 
-客戶端執行時仍可用環境變數 `PSX_SERVER`、`PSX_DOWNLOAD_BASE` 或明確的 `--server` 覆蓋。
+script 內只保留一個 `PSX_SERVER`，同時作為 API server 與下載來源。客戶端執行時可用環境變數 `PSX_SERVER` 同時覆蓋兩者；明確的 `--server` 只覆蓋 API server。
 
 ### 與 Pingvin Share X 共用 network namespace
 
@@ -167,9 +167,9 @@ location ^~ /tui/linux/  { proxy_pass http://10.1.4.204:18080; }
 先建置 ELF，再打包映像（Dockerfile 不安裝 Go，只複製 `dist/linux` 的執行檔）：
 
 ```sh
-sh scripts/build.sh 0.2.1
-docker build --build-arg VERSION=0.2.1 -t ghcr.io/jeffpeng3/psx:0.2.1 .
-PSX_VERSION=0.2.1 docker compose up -d
+sh scripts/build.sh 0.2.2
+docker build --build-arg VERSION=0.2.2 -t ghcr.io/jeffpeng3/psx:0.2.2 .
+PSX_VERSION=0.2.2 docker compose up -d
 ```
 
 本機建置的映像直接使用 `ghcr.io/jeffpeng3/psx:<version>` 這個名稱，Compose 就不需要另外 pull。
@@ -185,8 +185,8 @@ PSX_VERSION=0.2.1 docker compose up -d
 發佈方式：
 
 ```sh
-git tag v0.2.1
-git push origin v0.2.1
+git tag v0.2.2
+git push origin v0.2.2
 ```
 
 也可以在 GitHub Actions 頁面手動執行 `Release` workflow 並輸入版本（不含 `v`）。workflow 使用 `GITHUB_TOKEN` 的 `contents: write` 與 `packages: write` 權限；若 GHCR package 要讓別人免登入 pull，第一次推送後要在 GitHub package 設定把 visibility 改成 public。
@@ -228,11 +228,11 @@ location = / {
 需要 Go 1.27.4 以上。
 
 ```sh
-scripts/build.sh 0.2.1
-# 或 mise exec -- scripts/build.sh 0.2.1
+scripts/build.sh 0.2.2
+# 或 mise exec -- scripts/build.sh 0.2.2
 ```
 
-產出 `dist/psx_0.2.1_linux_amd64`、`dist/psx_0.2.1_linux_arm64`、`dist/checksums.txt`，以及 Docker 用的 `dist/linux/{amd64,arm64}/psx`。CI 就是用同一支腳本建置 ELF。
+產出 `dist/psx_0.2.2_linux_amd64`、`dist/psx_0.2.2_linux_arm64`、`dist/checksums.txt`，以及 Docker 用的 `dist/linux/{amd64,arm64}/psx`。CI 就是用同一支腳本建置 ELF。
 
 ## 測試
 
