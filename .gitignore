@@ -1,3 +1,4 @@
 /psx
 /dist/
 *.test
+.env

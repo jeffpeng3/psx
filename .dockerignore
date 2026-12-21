@@ -5,3 +5,4 @@ dist/*
 !dist/linux/
 *.test
 /tmp
+.env

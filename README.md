@@ -81,7 +81,17 @@ server = "https://share.example.com"
 
 映像內含 Linux amd64 與 arm64 兩個執行檔、`scripts/template.sh` 與 Caddy。容器啟動時 entrypoint 會讀取環境變數、計算兩個執行檔的 SHA-256，把模板渲染成 `/srv/tui.sh`，再啟動 Caddy。
 
-### 使用 GHCR 映像
+### 使用 GHCR 映像與 Compose
+
+```sh
+cp .env.example .env
+# 編輯 .env 的 PSX_DOMAIN
+docker compose up -d
+```
+
+`compose.yaml` 會拉 `ghcr.io/jeffpeng3/psx:${PSX_VERSION:-latest}`，只綁定 `127.0.0.1:8080`，並把 `.env` 的 `PSX_DOMAIN` 傳進容器。`PSX_VERSION` 可選，用來固定映像 tag；不設定時用 `latest`，script 的 cache key 仍使用映像內建版本。
+
+不使用 Compose 也可以：
 
 ```sh
 docker run -d --name psx-bootstrap -p 127.0.0.1:8080:8080 \
@@ -133,11 +143,11 @@ entrypoint 啟動時只渲染一次；改環境變數後要重建容器才會更
 
 ```sh
 sh scripts/build.sh 0.2.0
-docker build --build-arg VERSION=0.2.0 -t psx-bootstrap:0.2.0 .
-docker run -d --name psx-bootstrap -p 127.0.0.1:8080:8080 \
-  -e PSX_DOMAIN=https://share.example.com \
-  psx-bootstrap:0.2.0
+docker build --build-arg VERSION=0.2.0 -t ghcr.io/jeffpeng3/psx:0.2.0 .
+PSX_VERSION=0.2.0 docker compose up -d
 ```
+
+本機建置的映像直接使用 `ghcr.io/jeffpeng3/psx:<version>` 這個名稱，Compose 就不需要另外 pull。
 
 ## 自動建置與發佈
 
@@ -232,6 +242,8 @@ internal/configfile/        ~/.config/psx/config.toml
 scripts/template.sh         Docker 映像用的 bootstrap 模板
 scripts/install.sh          GitHub release 版 curl | sh bootstrap
 scripts/build.sh            建置雙架構 ELF 與 checksums
+compose.yaml                GHCR 映像部署用 Compose
+.env.example                Compose 環境變數範例
 Dockerfile                  預先建置的雙架構執行檔 + Caddy 映像
 docker/entrypoint.sh        啟動時渲染 template 並啟動 Caddy
 docker/Caddyfile            /tui 與各平台執行檔路由
